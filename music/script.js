@@ -33,7 +33,7 @@ function build() {
   rows = songs.map((song, i) => {
     const li = document.createElement('li');
     const tag = song.file ? 'button' : 'div';
-    li.innerHTML = `<${tag} class="play">${song.file ? PLAY : ''}</${tag}>
+    li.innerHTML = `<${tag} class="play">${PLAY}</${tag}>
       <div><p class="name"><span>${i + 1} · </span></p></div><span class="time"></span>`;
     li.querySelector('.name').append(song.title);
     const row = { li, time: li.querySelector('.time'), body: li.children[1] };
