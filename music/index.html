@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Songs</title>
+<meta name="claude:search" content="A music page. An animated abstract cover in the spirit of Kandinsky, with muted coral, gold, green and slate circles, two interlocking rings and six guitar strings that can be plucked, sits on midnight blue above a clean track list. Each song has a play or pause button and a download button. Also: mixtape page, album page, music player.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <canvas id="cover" role="img" aria-label="Abstract composition: overlapping circles and two interlocking rings, crossed by six fine strings"></canvas>
+</header>
+<main>
+  <h1 class="sr">Songs</h1>
+  <input id="find" type="search" placeholder="Find a song" aria-label="Find a song" autocomplete="off" hidden>
+  <ol id="songs"></ol>
+  <p id="none" hidden>No song by that name.</p>
+  <p id="fail" hidden>The songs could not be loaded. Reload the page to try again.</p>
+</main>
+<audio id="player" preload="none"></audio>
+<script src="script.js"></script>
+</body>
+</html>
