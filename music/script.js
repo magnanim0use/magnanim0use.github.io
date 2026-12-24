@@ -10,25 +10,25 @@ const PALETTE = {
   silver: '#c9cfda',     // lines and strings
   steel: '#5a6377',      // the dark side of the big ring
 };
- 
+
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2, { sin, cos, min, max, hypot, abs, floor } = Math;
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
- 
+
 /* ---------- Song list and player ----------
    songs.json is the whole list. Each entry has a title, a file (an audio path,
    or "" until it is ready) and, optionally, levels: loudness ten times a second,
    one digit 0-9 each, so the cover follows the song. */
 const audio = $('#player'), list = $('#songs'), find = $('#find');
 let songs = [], rows = [], now = -1;
- 
+
 const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const PLAY = icon('<path fill="currentColor" d="M7 3.5 20.5 12 7 20.5Z"/>');
 const PAUSE = icon('<path fill="currentColor" d="M5.5 4h4.5v16H5.5zM14 4h4.5v16H14z"/>');
 const DOWNLOAD = icon('<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-4.5 5 5 5-5M4.5 20h15"/>');
- 
+
 const clock = s => isFinite(s) ? floor(s / 60) + ':' + String(floor(s % 60)).padStart(2, '0') : '';
- 
+
 function build() {
   rows = songs.map((song, i) => {
     const li = document.createElement('li');
@@ -60,7 +60,7 @@ function build() {
   find.hidden = songs.length < 13;
   lengths();
 }
- 
+
 // Read each song's length from the start of its file, one at a time.
 async function lengths() {
   for (const [i, row] of rows.entries()) {
@@ -77,7 +77,7 @@ async function lengths() {
     probe.removeAttribute('src');
   }
 }
- 
+
 const seek = document.createElement('input');
 Object.assign(seek, { type: 'range', id: 'seek', className: 'seek', min: 0, max: 1000 });
 seek.oninput = () => {
@@ -85,13 +85,13 @@ seek.oninput = () => {
   audio.currentTime = seek.value / 1000 * audio.duration;
   tick();
 };
- 
+
 function face() {
   const row = rows[now], on = !audio.paused;
   row.play.innerHTML = on ? PAUSE : PLAY;
   row.play.setAttribute('aria-label', (on ? 'Pause ' : 'Play ') + songs[now].title);
 }
- 
+
 function load(i) {
   if (now >= 0) {
     const old = rows[now];
@@ -108,7 +108,7 @@ function load(i) {
   seek.setAttribute('aria-label', 'Position in ' + songs[i].title);
   rows[i].body.append(seek);
 }
- 
+
 function toggle(i) {
   if (now === i && !audio.paused) return audio.pause();
   if (now !== i) load(i);
@@ -116,7 +116,7 @@ function toggle(i) {
     if (e.name !== 'AbortError') rows[i].time.textContent = 'Could not play';
   });
 }
- 
+
 function tick() {
   if (now < 0 || !audio.duration) return;
   const p = audio.currentTime / audio.duration;
@@ -126,14 +126,14 @@ function tick() {
   rows[now].length = audio.duration;
   rows[now].time.textContent = clock(audio.currentTime) + ' / ' + clock(audio.duration);
 }
- 
+
 audio.onplay = audio.onpause = face;
 audio.ontimeupdate = audio.onloadedmetadata = tick;
 audio.onended = () => {
   const next = songs.findIndex((s, i) => i > now && s.file);
   if (next > 0) toggle(next);
 };
- 
+
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 find.oninput = () => {
   const q = plain(find.value.trim());
@@ -144,16 +144,54 @@ find.oninput = () => {
   });
   $('#none').hidden = hits > 0;
 };
- 
-fetch('songs.json', { cache: 'no-cache' })
-  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(data => { songs = data; build(); })
-  .catch(e => { console.error('songs.json', e); $('#fail').hidden = false; });
- 
+
+// Reads songs.json, forgiving the usual slips from editing by hand: a comma left
+// after the last song, one missing between songs, or curly quotes from a paste.
+function readList(text) {
+  try {
+    return JSON.parse(text);
+  } catch (slip) {
+    const mended = text
+      .replace(/^\uFEFF/, '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/}\s*{/g, '},{')
+      .replace(/,(\s*[\]}])/g, '$1');
+    try {
+      const data = JSON.parse(mended);
+      console.warn('songs.json has a typo that the page worked around:', slip.message);
+      return data;
+    } catch {
+      throw new Error('There is a typo in songs.json: ' + slip.message);
+    }
+  }
+}
+
+async function loadSongs() {
+  if (location.protocol === 'file:') {
+    throw new Error('Browsers block the song list when a page is opened as a file. In Terminal, go to the folder that holds this page, run "python3 -m http.server", then open http://localhost:8000.');
+  }
+  const reply = await fetch('songs.json', { cache: 'no-cache' }).catch(() => {
+    throw new Error('The server did not answer. Check that it is running, then reload.');
+  });
+  if (reply.status === 404) throw new Error('songs.json was not found. It belongs in the same folder as index.html.');
+  if (!reply.ok) throw new Error('The server answered with error ' + reply.status + '.');
+  const data = readList(await reply.text());
+  if (!Array.isArray(data)) throw new Error('songs.json should be a list that starts with [ and ends with ].');
+  songs = data.filter(song => song && song.title);
+  build();
+}
+
+loadSongs().catch(e => {
+  console.error(e);
+  $('#fail').textContent = 'The songs could not be loaded. ' + e.message;
+  $('#fail').hidden = false;
+});
+
 /* ---------- Cover ----------
    Positions and sizes are in units from the middle of the cover. The two groups
    sit side by side on a wide screen and stack on a tall one. */
- 
+
 // group, x, y, radius, color, outline width in px (0 for none)
 const CIRCLES = [
   [0, -1.75,  .35, 1.95, 'gold', 0],
@@ -192,11 +230,11 @@ const LINES = [
   [1, 2.45, 2.3, 3.5, 1.75, 1], [1, 2.6, 2.5, 3.65, 1.95, 1],
 ];
 const OPEN_STRINGS = [82.4, 110, 146.8, 196, 246.9, 329.6];   // a guitar's, low to high
- 
+
 const canvas = $('#cover'), g = canvas.getContext('2d');
 let W = 0, H = 0, unit = 1, time = 0, last = 0, visible = true;
 let circles = [], strings = [], place = () => [0, 0];
- 
+
 // Uneven pigment, so the flat circles look painted.
 const blotch = document.createElement('canvas');
 blotch.width = blotch.height = 48;
@@ -207,7 +245,7 @@ blotch.width = blotch.height = 48;
     b.fillRect(i % 48, floor(i / 48), 1, 1);
   }
 }
- 
+
 function paint(radius, color, scale) {
   const c = document.createElement('canvas'), size = c.width = c.height = max(2, Math.ceil(radius * 2 * scale));
   const p = c.getContext('2d');
@@ -224,7 +262,7 @@ function paint(radius, color, scale) {
   p.fillRect(0, 0, size, size);
   return c;
 }
- 
+
 function resize() {
   const ratio = min(devicePixelRatio || 1, 2);
   W = canvas.clientWidth;
@@ -233,12 +271,12 @@ function resize() {
   canvas.width = W * ratio;
   canvas.height = H * ratio;
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
- 
+
   const tall = W / H < 1;
   unit = tall ? min(W / 7.5, H / 9.3) : min(W / 13, H / 6.9);
   const shift = tall ? [[1, -1.35], [-2.75, 2.15]] : [[0, 0], [0, 0]];
   place = (group, x, y) => [W / 2 + (x + shift[group][0]) * unit, H / 2 + (y + shift[group][1]) * unit];
- 
+
   circles = CIRCLES.map(([group, x, y, r, color, rim], i) => {
     const [cx, cy] = place(group, x, y);
     return { x: cx, y: cy, r: r * unit, rim, energy: circles[i]?.energy ?? 0, picture: paint(r * unit, PALETTE[color], ratio) };
@@ -253,28 +291,28 @@ function resize() {
   }));
   draw();
 }
- 
+
 function stroke(points, width) {
   g.beginPath();
   for (const p of points) g.lineTo(...p);
   g.lineWidth = width;
   g.stroke();
 }
- 
+
 function disc(x, y, r) {
   g.beginPath();
   g.arc(x, y, max(r, 0), 0, TAU);
 }
- 
+
 function band(group, points, color) {
   g.fillStyle = color;
   g.beginPath();
   for (const [x, y] of points) g.lineTo(...place(group, x, y));
   g.fill();
 }
- 
+
 const drift = i => [sin(time * .32 + i * 1.9) * .05 * unit, cos(time * .27 + i * 1.3) * .05 * unit];
- 
+
 function draw() {
   g.globalAlpha = 1;
   g.lineCap = 'round';
@@ -285,7 +323,7 @@ function draw() {
   glow.addColorStop(1, PALETTE.night);
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
- 
+
   band(0, [[-7.5, 5.2], [-5.9, 6.2], [4.6, -5.2], [3.7, -5.4]], 'rgba(84,117,109,.22)');
   band(1, [[1.3, -5], [2.3, -5], [8.6, 4.4], [7.2, 6]], 'rgba(91,106,134,.24)');
   const fade = g.createLinearGradient(0, H * .78, 0, H);   // melt into the list below
@@ -293,13 +331,13 @@ function draw() {
   fade.addColorStop(1, PALETTE.night);
   g.fillStyle = fade;
   g.fillRect(0, H * .78, W, H * .22);
- 
+
   circles.forEach((c, i) => {
     const [dx, dy] = drift(i), r = c.r * (1 + c.energy * .035 * sin(time * 7 + i));
     g.globalAlpha = .8;   // see-through, so overlaps mix
     g.drawImage(c.picture, c.x + dx - r, c.y + dy - r, r * 2, r * 2);
   });
- 
+
   g.globalAlpha = 1;
   g.strokeStyle = PALETTE.silver;
   for (const [group, x, y, r, w] of RINGS) {
@@ -314,7 +352,7 @@ function draw() {
     g.stroke();
     g.strokeStyle = PALETTE.silver;
   }
- 
+
   // outlines that tremble when a circle is struck, and the waves it gives off
   circles.forEach((c, i) => {
     const [dx, dy] = drift(i), wobble = c.energy * unit * .035;
@@ -336,9 +374,9 @@ function draw() {
       g.globalAlpha = 1;
     }
   });
- 
+
   for (const [group, x1, y1, x2, y2, w] of LINES) stroke([place(group, x1, y1), place(group, x2, y2)], w);
- 
+
   DOTS.forEach(([group, x, y, r, color, rim], i) => {
     const host = CIRCLES.findIndex(c => c[1] === x && c[2] === y);   // a dot centered on a circle moves with it
     const [px, py] = place(group, x, y), [dx, dy] = drift(host < 0 ? i + 20 : host);
@@ -347,7 +385,7 @@ function draw() {
     g.fill();
     if (rim) { g.lineWidth = rim * unit; g.stroke(); }
   });
- 
+
   // six strings, each drawn at both ends of its swing
   strings.forEach((s, i) => {
     const length = hypot(s.x1 - s.x0, s.y1 - s.y0), nx = -(s.y1 - s.y0) / length, ny = (s.x1 - s.x0) / length;
@@ -364,7 +402,7 @@ function draw() {
   });
   g.globalAlpha = 1;
 }
- 
+
 function frame(ms) {
   requestAnimationFrame(frame);
   const dt = min((ms - last) / 1000, .05);
@@ -383,10 +421,10 @@ function frame(ms) {
   });
   draw();
 }
- 
+
 /* ---------- Plucking ---------- */
 let sound, before = null;
- 
+
 function ring(pitch) {
   if (!sound || !audio.paused) return;   // never over a song
   const t = sound.currentTime, tone = sound.createOscillator(), soft = sound.createBiquadFilter(), gain = sound.createGain();
@@ -402,16 +440,16 @@ function ring(pitch) {
   tone.start(t);
   tone.stop(t + 2.5);
 }
- 
+
 const above = (s, x, y) => y - (s.y0 + (s.y1 - s.y0) * (x - s.x0) / (s.x1 - s.x0));
 const point = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
- 
+
 function pluck(s, x, audible) {
   s.swing = min(s.swing + 3, 5);
   s.at = x / W;
   if (audible) ring(s.pitch);
 }
- 
+
 canvas.onpointermove = e => {
   const p = point(e);
   if (before) for (const s of strings) if (above(s, ...before) * above(s, ...p) < 0) pluck(s, p[0], e.buttons > 0);
@@ -432,10 +470,9 @@ canvas.onclick = e => {
   hit.energy = 1.6;
   ring([164.8, 196, 220, 246.9, 293.7, 329.6, 392][min(6, floor(2.2 / (hit.r / unit + .25)))]);   // small circles sound higher
 };
- 
+
 new ResizeObserver(resize).observe(canvas);
 new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(canvas);
 resize();
 requestAnimationFrame(frame);
 }
- 
