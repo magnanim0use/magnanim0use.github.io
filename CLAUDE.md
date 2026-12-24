@@ -10,5 +10,5 @@ GitHub Pages site.
 Local preview, from the repo root:
 
 ```
-python3 -m http.server
+npx http-server -c-1
 ```
